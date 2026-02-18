@@ -1,9 +1,27 @@
-# Simple SMA Trend-Following Backtest
+## Quant Trading Simulation – SMA Crossover Backtester
 
-> **Disclaimer:** This project is for research and educational purposes only.  
-> It is **not** financial advice and must **not** be used directly for live trading.
+This repo contains a simple but realistic backtesting script for a moving-average (SMA) crossover strategy.
 
----
+Key features:
+- Uses **yfinance** to download historical daily data.
+- Runs a **grid search** over short/long SMA windows on NVDA (train period: 2020–2022).
+- Evaluates the selected parameters on a **test period** (2023–2025).
+- Executes trades at the **next day’s open** to avoid lookahead bias.
+- Includes **transaction costs** via a configurable fee rate.
+- Computes key risk metrics:
+  - Total return
+  - CAGR
+  - Max drawdown
+  - Sharpe ratio
+  - Volatility
+- Produces a **trade-level log** (date, side, price, size, fee, cash).
+- Compares the strategy vs **Buy & Hold**.
+- Applies the same SMA parameters to multiple tickers (AAPL, MSFT, AMD, META, TSLA) to check out-of-sample robustness.
+- Plots price with SMAs and portfolio equity curve.
+
+> ⚠️ Disclaimer: This project is for **research and educational purposes only**.  
+> It is **not** financial advice and should **not** be used directly for live trading.
+
 
 ## 1. Idea in One Sentence
 
