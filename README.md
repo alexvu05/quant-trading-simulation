@@ -1,316 +1,524 @@
-Simple SMA Trend-Following Backtest
+# Simple SMA Trend-Following Backtest
 
-Disclaimer: This project is for research and educational purposes only.
-It is not financial advice and must not be used directly for live trading.
+> **Disclaimer:** This project is for research and educational purposes only.  
+> It is **not** financial advice and must **not** be used directly for live trading.
 
-1. Idea in One Sentence
+---
 
-Take a very simple long-only moving-average crossover strategy,
-make the backtest less fake (no lookahead, trading at next open, fees, train/test split),
+## 1. Idea in One Sentence
+
+Take a very simple long-only moving-average crossover strategy,  
+make the backtest less fake (no lookahead, trading at next open, fees, train/test split),  
 and see how it behaves on NVDA and a few other large-cap names.
 
-2. Strategy Description
+---
 
-Universe:
+## 2. Strategy Description
 
-Main asset: NVDA (2020-01-01 → 2025-01-01)
+### Universe
 
-Additional tickers for out-of-sample sanity check: AAPL, MSFT, AMD, META, TSLA
+- Main asset: `NVDA` (2020-01-01 → 2025-01-01)  
+- Additional tickers for out-of-sample sanity check:  
+  `AAPL`, `MSFT`, `AMD`, `META`, `TSLA`
 
-Data:
+### Data
 
-Source: yfinance
+- Source: **yfinance**
+- Adjusted for splits/dividends (`auto_adjust=True`)
+- Used columns: `Open`, `Close`
 
-Adjusted for splits/dividends (auto_adjust=True)
+### Signal Logic (SMA Crossover)
 
-Used columns: Open, Close
+We compute two simple moving averages on the **Close** price:
 
-Signal Logic (SMA crossover):
+- Short SMA: `Short_SMA` (e.g. 50-day)
+- Long SMA: `Long_SMA` (e.g. 100-day)
 
-Compute two simple moving averages on the Close price:
+Daily trading signal:
 
-Short SMA: Short_SMA (e.g. 50-day)
+- `Signal = 1` if `Short_SMA > Long_SMA` → **long**
+- `Signal = 0` otherwise → **flat**
 
-Long SMA: Long_SMA (e.g. 100-day)
+### Execution Logic
 
-Daily signal:
+- Signals are generated on **day _t_ close**.
+- Orders are executed on **day _t+1_ open**:
+  - Avoids lookahead bias.
+- Long-only, “all-in / all-out” behavior:
+  - If we are flat and `Signal` flips from 0 → 1  
+    → buy as many shares as possible with available cash.
+  - If we are long and `Signal` flips from 1 → 0  
+    → sell the entire position.
 
-Signal = 1 if Short_SMA > Long_SMA → long
+### Transaction Costs
 
-Signal = 0 otherwise → flat
+- Per-trade fee rate: `fee_rate = 0.001` (0.1% of trade notional)  
+- Applied on both **buys** and **sells**.
 
-Execution Logic:
+### Mark-to-Market
 
-Signals are generated on day t close.
+At each day we compute:
 
-Orders are executed on day t+1 open:
-
-No lookahead bias.
-
-Long-only, all-in / all-out:
-
-If we are flat and Signal flips to 1 → buy as many shares as possible.
-
-If we are long and Signal flips to 0 → sell everything.
-
-Transaction Costs:
-
-Per-trade fee rate: fee_rate = 0.001 (0.1% of trade notional)
-applied on both buys and sells.
-
-Mark-to-Market:
-
-At each day:
-
+```text
 portfolio_value = cash + shares * close_price
-
-Equity curve is computed from these daily portfolio values.
-
-3. Risk & Performance Metrics
+```
+The equity curve is built from these daily portfolio values.
+## 3. Risk & Performance Metrics
 
 For any equity curve, the script computes:
 
-Total Return
-Total = V_final / V_0 − 1
+    Total Return
+    Total=VfinalV0−1
+    Total=V0​Vfinal​​−1
 
-CAGR (Annualized Growth)
-using calendar days between first and last observation.
+    CAGR (Annualized Growth)
+    Uses calendar days between first and last observations.
 
-Max Drawdown
-based on rolling peak of the equity curve.
+    Max Drawdown
+    Based on rolling peak of the equity curve.
 
-Annualized Volatility
+    Annualized Volatility
 
-Sharpe Ratio (excess return over 0, daily → annualized)
+    Sharpe Ratio
+    Daily returns → annualized, risk-free rate assumed 0.
 
-Number of Trades (long-only entries)
+    Number of Trades
+    Count of long-only entries.
 
-4. Train / Test Setup on NVDA
+## 4. Train / Test Setup on NVDA
 
-Backtest window: 2020-01-01 → 2025-01-01
+    Backtest window: 2020-01-01 → 2025-01-01
 
-Train period: up to 2023-01-01 (roughly 2020–2022)
+    Train period: up to 2023-01-01 (yaklaşık 2020–2022)
 
-Test period: from 2023-01-01 onward (roughly 2023–2024)
+    Test period: from 2023-01-01 onward (yaklaşık 2023–2024)
 
-4.1. Hyperparameter Grid Search (Train Only)
+### 4.1. Hyperparameter Grid Search (Train Only)
 
-We grid-search over:
+Grid search over:
 
-Short SMA: [20, 50, 100]
+    Short SMA candidates: [20, 50, 100]
 
-Long SMA: [100, 150, 200, 250]
-with constraint short < long.
+    Long SMA candidates: [100, 150, 200, 250]
+    with constraint short < long.
 
-For each (short, long) pair we:
+For each (short, long) pair:
 
-Run the strategy on the train slice.
+    Run the strategy on the train slice (NVDA 2020–2022).
 
-Compute performance metrics.
+    Compute performance metrics.
 
-Select the configuration with the highest Sharpe on train.
+    Select configuration with highest Sharpe on train.
 
 Top 5 configs on NVDA (Train 2020–2022):
-
-short = 50, long = 100 → Sharpe 1.43, CAGR 63.12%, Total return 332.42%, MaxDD −34.27%
-short = 50, long = 150 → Sharpe 1.42, CAGR 63.54%, Total return 335.77%, MaxDD −36.01%
-short = 50, long = 200 → Sharpe 1.37, CAGR 63.14%, Total return 332.58%, MaxDD −36.29%
-short = 50, long = 250 → Sharpe 1.18, CAGR 52.35%, Total return 252.46%, MaxDD −49.21%
-short = 100, long = 150 → Sharpe 0.88, CAGR 30.39%, Total return 121.22%, MaxDD −44.33%
+short	long	Sharpe	CAGR	Total	MaxDD
+50	100	1.43	63.12%	332.42%	−34.27%
+50	150	1.42	63.54%	335.77%	−36.01%
+50	200	1.37	63.14%	332.58%	−36.29%
+50	250	1.18	52.35%	252.46%	−49.21%
+100	150	0.88	30.39%	121.22%	−44.33%
 
 Chosen parameters:
 
-short = 50
+    short = 50
 
-long = 100
+    long = 100
 
-5. NVDA Results
+These are then fixed and used for both the test period and all other tickers.
+## 5. NVDA Results
+
+    Initial capital: 100,000 USD
+
+    Fee rate: 0.1% per trade
+
+### 5.1. Train (2020–2022) – NVDA
+
+Strategy (SMA 50/100):
+
+    Total Return: 332.42%
+
+    CAGR: 63.12%
+
+    Max Drawdown: −34.27%
+
+    Sharpe: 1.43
+
+    Volatility: 39.64%
+
+### 5.2. Test (2023–2025) – NVDA
+
+Same SMA(50, 100), no re-tuning:
+
+    Total Return: 354.61%
+
+    CAGR: 113.77%
+
+    Max Drawdown: −27.05%
+
+    Sharpe: 1.88
+
+    Volatility: 46.13%
+
+### 5.3. Full Period (2020–2025) – Strategy vs Buy & Hold
 
 Initial capital: 100,000 USD
-Fee rate: 0.1% per trade
+Strategy – SMA(50, 100), long-only
 
-5.1 Train (2020–2022) – NVDA
+    Final Value: 3,500,651 USD
 
-Total Return: 332.42%
+    Total Return: 3,400.65%
 
-CAGR: 63.12%
+    CAGR: 103.72%
 
-Max Drawdown: −34.27%
+    Max Drawdown: −34.27%
 
-Sharpe: 1.43
+    Sharpe: 1.84
 
-Volatility: 39.64%
+    Volatility: 44.03%
 
-5.2 Test (2023–2025) – NVDA
+    Number of trades: 5
 
-Same SMA(50, 100), no re-tuning.
+Buy & Hold – NVDA
 
-Total Return: 354.61%
+    Final Value: 2,248,333 USD
 
-CAGR: 113.77%
+    Total Return: 2,148.33%
 
-Max Drawdown: −27.05%
+    CAGR: 86.45%
 
-Sharpe: 1.88
+    Max Drawdown: −66.33%
 
-Volatility: 46.13%
+    Sharpe: 1.43
 
-5.3 Full Period (2020–2025) – Strategy vs Buy & Hold
+    Volatility: 53.88%
 
-Initial capital: 100,000 USD
+Interpretation (kısaca):
 
-Strategy (SMA 50/100, long-only):
+    Strategy still captures the huge NVDA trend.
 
-Final Value: 3,500,651 USD
+    Drawdown is roughly halved vs pure buy-and-hold.
 
-Total Return: 3,400.65%
+    Only 5 trades over 5 years → extremely low turnover.
 
-CAGR: 103.72%
+## 6. Example Trade Log (NVDA)
 
-Max Drawdown: −34.27%
+The code records each trade with:
 
-Sharpe: 1.84
+    date
 
-Volatility: 44.03%
+    side (BUY / SELL)
 
-Number of trades: 5
+    price
 
-Buy & Hold on NVDA:
+    shares
 
-Final Value: 2,248,333 USD
+    fee
 
-Total Return: 2,148.33%
+    cash_after (cash in account immediately after trade)
 
-CAGR: 86.45%
+First few trades:
 
-Max Drawdown: −66.33%
+    2020-03-17 – BUY
 
-Sharpe: 1.43
+        Price ≈ 5.00
 
-Volatility: 53.88%
+        Shares ≈ 19,985
 
-The strategy basically catches the big NVDA trend while cutting the worst drawdowns roughly in half vs buy-and-hold, at the cost of only a few regime switches.
+        Fee ≈ 100
 
-6. Trade Log Example
+        Cash after trade ≈ −99 USD (practically fully invested)
 
-The code also records each trade (date, side, price, size, fee, cash after trade).
-The first few trades on NVDA look like:
+    2021-02-03 – SELL
 
-2020-03-17 – BUY – price ≈ 5.00 – shares ≈ 19,985 – fee ≈ 100 – cash_after ≈ −99
+        Price ≈ 13.60
 
-2021-02-03 – SELL – price ≈ 13.60 – shares ≈ 19,985 – fee ≈ 272 – cash_after ≈ 271k
+        Shares ≈ 19,985
 
-2021-02-09 – BUY – price ≈ 14.30 – shares ≈ 18,976 – fee ≈ 271 – cash_after ≈ −257
+        Fee ≈ 272
 
-2022-02-23 – SELL – price ≈ 23.76 – shares ≈ 18,976 – fee ≈ 451 – cash_after ≈ 450k
+        Cash after trade ≈ 271k
 
-2022-12-23 – BUY – price ≈ 15.18 – shares ≈ 29,648 – fee ≈ 450 – cash_after ≈ −445
+    2021-02-09 – BUY
 
-So the whole 5-year period is handled with only 5 trades.
+        Price ≈ 14.30
 
-7. Out-of-Sample Check on Other Stocks
+        Shares ≈ 18,976
 
-To see if the parameters are completely NVDA-curve-fitted or at least somewhat reasonable,
-we run the same SMA(50, 100) strategy on other large caps over the same 2020–2025 window.
+        Fee ≈ 271
 
-Initial capital again: 100,000 USD per ticker.
+        Cash after trade ≈ −257
 
-Strategy vs Buy & Hold (2020–2025)
+    2022-02-23 – SELL
 
-(All returns are vs initial capital.)
+        Price ≈ 23.76
 
-AAPL
+        Shares ≈ 18,976
 
-Strategy final: 219,717 USD (119.72% total, 17.06% CAGR, MaxDD −24.43%, Sharpe 0.81, Vol 22.49%)
+        Fee ≈ 451
 
-Buy & Hold final: 343,841 USD (243.84% total, 28.04% CAGR, MaxDD −31.41%, Sharpe 0.94, Vol 31.66%)
+        Cash after trade ≈ 450k
 
-MSFT
+    2022-12-23 – BUY
 
-Strategy final: 258,626 USD (158.63% total, 20.95% CAGR, MaxDD −28.73%, Sharpe 0.98, Vol 21.96%)
+        Price ≈ 15.18
 
-Buy & Hold final: 274,170 USD (174.17% total, 22.37% CAGR, MaxDD −37.13%, Sharpe 0.82, Vol 30.47%)
+        Shares ≈ 29,648
+
+        Fee ≈ 450
+
+        Cash after trade ≈ −445
+
+And that’s basically it: 5 trades managing the full 5-year horizon.
+## 7. Out-of-Sample Check on Other Stocks
+
+To test how curve-fitted these parameters might be, we reuse SMA(50, 100)
+on several other large-cap names over the same period (2020–2025).
+
+For each ticker:
+
+    Initial capital: 100,000 USD
+
+    Same execution & cost assumptions.
+
+### 7.1. Summary Table
+
+All metrics are strategy vs buy & hold.
+AAPL (Apple)
+
+    Strategy
+
+        Final: 219,717 USD
+
+        Total Return: 119.72%
+
+        CAGR: 17.06%
+
+        Max Drawdown: −24.43%
+
+        Sharpe: 0.81
+
+        Volatility: 22.49%
+
+    Buy & Hold
+
+        Final: 343,841 USD
+
+        Total Return: 243.84%
+
+        CAGR: 28.04%
+
+        Max Drawdown: −31.41%
+
+        Sharpe: 0.94
+
+        Volatility: 31.66%
+
+    On AAPL, buy-and-hold wins clearly on return; SMA helps a bit on drawdown/vol.
+
+MSFT (Microsoft)
+
+    Strategy
+
+        Final: 258,626 USD
+
+        Total Return: 158.63%
+
+        CAGR: 20.95%
+
+        Max Drawdown: −28.73%
+
+        Sharpe: 0.98
+
+        Volatility: 21.96%
+
+    Buy & Hold
+
+        Final: 274,170 USD
+
+        Total Return: 174.17%
+
+        CAGR: 22.37%
+
+        Max Drawdown: −37.13%
+
+        Sharpe: 0.82
+
+        Volatility: 30.47%
+
+    On MSFT, returns are similar; SMA reduces drawdown & vol, slightly better Sharpe.
 
 AMD
 
-Strategy final: 303,254 USD (203.25% total, 24.86% CAGR, MaxDD −39.70%, Sharpe 0.78, Vol 37.43%)
+    Strategy
 
-Buy & Hold final: 245,961 USD (145.96% total, 19.74% CAGR, MaxDD −65.44%, Sharpe 0.61, Vol 52.45%)
+        Final: 303,254 USD
 
-META
+        Total Return: 203.25%
 
-Strategy final: 417,144 USD (317.14% total, 33.09% CAGR, MaxDD −21.32%, Sharpe 1.19, Vol 27.00%)
+        CAGR: 24.86%
 
-Buy & Hold final: 279,937 USD (179.94% total, 22.88% CAGR, MaxDD −76.68%, Sharpe 0.69, Vol 44.84%)
+        Max Drawdown: −39.70%
 
-TSLA
+        Sharpe: 0.78
 
-Strategy final: 1,358,754 USD (1,258.75% total, 68.57% CAGR, MaxDD −55.69%, Sharpe 1.27, Vol 51.49%)
+        Volatility: 37.43%
 
-Buy & Hold final: 1,407,794 USD (1,307.79% total, 69.77% CAGR, MaxDD −73.63%, Sharpe 1.12, Vol 67.18%)
+    Buy & Hold
 
-Rough takeaways:
+        Final: 245,961 USD
 
-On AAPL/MSFT: buy-and-hold wins on return, but SMA reduces drawdown and volatility a bit.
+        Total Return: 145.96%
 
-On AMD/META: SMA both improves return and massively improves drawdown vs B&H (especially META).
+        CAGR: 19.74%
 
-On TSLA: both are insane, SMA is slightly less explosive but also less catastrophic in drawdown.
+        Max Drawdown: −65.44%
 
-So the SMA(50, 100) combo is not universally optimal, but it’s not completely random either.
+        Sharpe: 0.61
 
-8. Implementation Notes
+        Volatility: 52.45%
 
-Main dependencies:
+    On AMD, SMA both increases return and dramatically reduces drawdown.
 
-yfinance
+META (Meta Platforms)
 
-numpy
+    Strategy
 
-pandas
+        Final: 417,144 USD
 
-matplotlib
+        Total Return: 317.14%
 
-Install:
+        CAGR: 33.09%
 
-pip install yfinance numpy pandas matplotlib
+        Max Drawdown: −21.32%
 
-Run:
+        Sharpe: 1.19
 
-python quant_trading_simulation.py
+        Volatility: 27.00%
+
+    Buy & Hold
+
+        Final: 279,937 USD
+
+        Total Return: 179.94%
+
+        CAGR: 22.88%
+
+        Max Drawdown: −76.68%
+
+        Sharpe: 0.69
+
+        Volatility: 44.84%
+
+    META is where the trend-following setup really shines vs buy-and-hold.
+
+TSLA (Tesla)
+
+    Strategy
+
+        Final: 1,358,754 USD
+
+        Total Return: 1,258.75%
+
+        CAGR: 68.57%
+
+        Max Drawdown: −55.69%
+
+        Sharpe: 1.27
+
+        Volatility: 51.49%
+
+    Buy & Hold
+
+        Final: 1,407,794 USD
+
+        Total Return: 1,307.79%
+
+        CAGR: 69.77%
+
+        Max Drawdown: −73.63%
+
+        Sharpe: 1.12
+
+        Volatility: 67.18%
+
+    On TSLA both are insane; SMA is slightly less explosive but a bit more controlled.
+
+### 7.2. Takeaways from Multi-Asset Check
+
+    SMA(50, 100) is not globally optimal, but:
+
+        It’s not a total fluke either.
+
+        It often improves drawdown and volatility.
+
+        On strongly trending or crashy names (META, AMD, TSLA), it can be quite helpful.
+
+## 8. Implementation Notes
+Dependencies
+
+    yfinance
+
+    numpy
+
+    pandas
+
+    matplotlib
+
+Installation
+
+```pip install yfinance numpy pandas matplotlib```
+
+How to Run
+
+```python quant_trading_simulation.py```
 
 The script will:
 
-Download NVDA data.
+    Download NVDA data.
 
-Run SMA grid search on 2020–2022.
+    Run SMA grid search on 2020–2022 (train).
 
-Evaluate train / test / full period on NVDA.
+    Evaluate train / test / full period on NVDA.
 
-Log all NVDA trades.
+    Log all NVDA trades.
 
-Run the same SMA on AAPL, MSFT, AMD, META, TSLA.
+    Run the same SMA(50, 100) on AAPL, MSFT, AMD, META, TSLA.
 
-Print all metrics and show the NVDA equity curve plot.
+    Print all metrics and show NVDA price + equity curve plots.
 
-9. Limitations & Next Steps
+## 9. Limitations & Possible Next Steps
+Limitations
 
-Obvious caveats:
+    Single-name, single-factor strategy (pure trend).
 
-Single-name, single-factor strategy (pure trend), no risk parity, no portfolio construction.
+    Grid search on a relatively short window → overfitting risk.
 
-Grid-search on a small sample → overfitting is always a risk.
+    Simple fee model; no:
 
-Simple fee model; no slippage, no borrowing costs, no market impact.
+        slippage,
 
-Only daily data; intraday noise and overnight gaps are ignored.
+        borrowing costs,
 
-Possible next steps:
+        market impact.
 
-Try other trend indicators (EMA, MACD, Donchian channels).
+    Only daily data; intraday volatility and overnight gaps are abstracted away.
 
-Add regime filters (e.g., only trade when VIX is below/above threshold).
+    No portfolio-level risk (no stop-loss / risk-parity / position sizing rules).
 
-Extend to a basket strategy with position sizing and portfolio-level risk limits.
+Possible Extensions
 
-Do proper walk-forward validation / rolling re-optimization.
+    Try other trend filters: EMA, MACD, Donchian channels, breakout rules.
+
+    Add regime filters (e.g. trade only when volatility / VIX is in certain zones).
+
+    Move from single-name to portfolio construction:
+
+        dynamic weights,
+
+        volatility targeting,
+
+        correlation-aware position sizing.
+
+    Implement walk-forward or rolling re-optimization instead of a single fixed split.
+
+    Compare vs more traditional quant baselines (e.g. equal-weight buy-and-hold basket, risk-parity, etc.).
